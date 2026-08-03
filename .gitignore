@@ -1,5 +1,8 @@
 .env
-__pycache__/
-*.pyc
 .venv/
 .idea/
+__pycache__/
+.pytest_cache/
+.codex_artifacts/
+outputs/
+*.pyc
