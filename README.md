@@ -1,60 +1,84 @@
-# LLM辅助短视频种草内容结构化打标Demo
+# 短视频智能打标台
 
-## 项目背景
+一个适合实习简历展示的轻量项目：上传视频标题、内容概览和评论摘要，通过 **LangChain + LangGraph** 固定工作流生成结构化标签，并在 **Streamlit** 中预览、统计和下载结果。
 
-在短视频种草复盘中，原始数据通常包括播放、互动、收藏、转化等指标，但视频内容特征往往是非结构化的，例如视频标题、内容摘要、评论反馈等。  
-本项目尝试使用大语言模型对视频文本信息进行结构化打标，将非结构化内容转化为可分析字段，辅助后续内容表现分析。
+## 项目亮点
 
-## 项目目标
+- 三节点 workflow：清洗输入 → 结构化打标 → 校验输出
+- 使用 Pydantic + DeepSeek JSON Output，避免手工截取 JSON
+- 支持 `.json`、`.csv`、`.txt`、`.xlsx`
+- 保留上传文件中的播放量、点赞量等公开字段
+- 若存在人工标签，自动输出一致性对比
+- 结果可下载为 Excel、CSV、JSON 或 TXT
 
-- 使用 Python 读取短视频样本数据
-- 基于视频标题、内容摘要、评论摘要构造结构化 Prompt
-- 调用大语言模型 API 输出 JSON 格式标签
-- 将 LLM 标签结果写回 Excel
-- 与人工标签进行一致性对比
-- 验证 LLM 辅助内容打标的可行性
+## 输出格式
 
-## 输入字段
+模型输出固定为以下 5 个字段：
 
-- video_id
-- 视频标题
-- 视频内容摘要
-- 评论摘要
-- 人工_视频类型
-- 人工_商品露出形式
-- 人工_达人类型
+| 字段 | 允许值/约束 |
+| --- | --- |
+| `LLM_视频类型` | 颜值、时尚穿搭、生活方式、户外旅行、运动健身、日常分享、测评类、其他 |
+| `LLM_商品露出形式` | 露出、展示、介绍、试穿/试用、对比测评、其他 |
+| `LLM_达人类型` | 时尚、旅行、日常分享、颜值达人、测评、运动健身、母婴亲子、其他 |
+| `LLM_是否高潜素材` | 是、否、不确定 |
+| `LLM_判断理由` | 不超过 50 个汉字 |
 
-## 输出字段
+上传表若包含 `人工_视频类型`、`人工_商品露出形式`、`人工_达人类型`，结果中还会追加三个一致性字段。
 
-- LLM_视频类型
-- LLM_商品露出形式
-- LLM_达人类型
-- LLM_是否高潜素材
-- LLM_判断理由
-- 视频类型_一致性
-- 商品露出形式_一致性
-- 达人类型_一致性
+## 快速开始
 
-## 技术栈
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+Copy-Item .env.example .env
+```
 
-- Python
-- pandas
-- openai SDK
-- DeepSeek API / OpenAI-compatible API
-- JSON结构化输出
-- Excel数据处理
+编辑项目根目录的 `.env`：
 
-## 项目流程
+```dotenv
+DEEPSEEK_API_KEY=sk-your-deepseek-api-key
+DEEPSEEK_MODEL=deepseek-v4-flash
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+```
 
-Excel样本数据  
-→ Python读取  
-→ 构造结构化Prompt  
-→ 调用LLM API  
-→ 返回JSON标签  
-→ 解析并写回Excel  
-→ 与人工标签进行一致性对比
+启动界面：
 
-## 项目结论
+```powershell
+streamlit run app.py
+```
 
-小样本测试表明，LLM可以较好地根据视频标题、内容摘要和评论摘要输出结构化标签，适合用于短视频内容初筛、内容特征提取和人工打标辅助。  
-正式业务落地时，可进一步扩展到更大样本，并加入人工抽检、一致性评估和标签体系优化。
+也可以继续使用原脚本名运行命令行版本：
+
+```powershell
+python llm_label_demo.py outputs/<任务目录>/video_samples_100.xlsx -o video_demo_labeled.xlsx
+```
+
+## 输入文件约定
+
+推荐字段：`video_id`、`视频标题`、`视频链接`、`视频内容摘要`、`评论摘要`。至少需要“视频标题”或“视频内容摘要”之一。
+
+英文字段 `title`、`content_summary`、`comment_summary`、`video_url` 会自动映射。TXT 可以使用制表符分隔，也可以每行只放一个标题。
+
+100 条合成样例 Excel 位于 `outputs/` 下最新任务目录。数据仅用于功能演示，不代表真实账号或真实平台表现。
+
+## 项目结构
+
+```text
+app.py                    # Streamlit 页面
+llm_label_demo.py         # 命令行入口
+video_labeler/
+  io.py                   # 多格式读写与字段映射
+  schema.py               # Pydantic 输出契约
+  workflow.py             # LangGraph 工作流
+  service.py              # 批处理与一致性比较
+tests/                    # 不调用真实 API 的单元测试
+```
+
+## 工作流说明
+
+1. 清洗输入：统一中英文字段名，只把标题、内容摘要和评论摘要送入模型。
+2. 结构化打标：LangChain 调用模型，并按 Pydantic schema 返回结果。
+3. 校验输出：校验枚举和理由长度，合并原字段，计算人工标签一致性。
+
+模型配置完全由本地 `.env` 管理，Streamlit 页面不接收或展示 API Key。默认使用 `deepseek-v4-flash`，适合批量、结构化、成本敏感的标签任务；如需更高质量，可在 `.env` 中把 `DEEPSEEK_MODEL` 改为 `deepseek-v4-pro`。
